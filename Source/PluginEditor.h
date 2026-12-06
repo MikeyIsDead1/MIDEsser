@@ -55,7 +55,9 @@ private:
                       outMeter    { widgets::MeterBar::Output, juce::Colour (0xff3bb04a) };
     widgets::PeakBox energyBox, attenBox, outBox;
 
-    float dispEnergy = -200.0f, dispAtten = 0.0f, dispOut = -200.0f;
+    float dispEnergy = -200.0f, dispAtten = 0.0f, dispOut = -200.0f;       // bar levels
+    float markEnergy = -200.0f, markAtten = 0.0f, markOut = -200.0f;       // falling peak-hold lines
+    int holdEnergy = 0, holdAtten = 0, holdOut = 0;                        // frames before a marker starts to fall
     std::unique_ptr<juce::FileChooser> chooser;
     juce::TooltipWindow tooltipWindow { this, 600 };
 

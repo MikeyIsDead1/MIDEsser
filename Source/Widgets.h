@@ -354,7 +354,16 @@ public:
     enum Kind { Energy, Atten, Output };
     explicit MeterBar (Kind k, juce::Colour c) : kind (k), colour (c) {}
 
-    void setLevel (float v) { if (std::abs (v - level) > 0.05f) { level = v; repaint(); } }
+    /** level = the bar; marker = the little peak-hold line that lingers and then falls */
+    void setLevels (float newLevel, float newMarker)
+    {
+        if (std::abs (newLevel - level) > 0.05f || std::abs (newMarker - marker) > 0.05f)
+        {
+            level = newLevel;
+            marker = newMarker;
+            repaint();
+        }
+    }
 
     void paint (juce::Graphics& g) override
     {
@@ -364,27 +373,64 @@ public:
         g.setColour (paper.darker (0.1f));
         g.fillPath (frame);
 
-        // fill
-        float frac = 0.0f;
-        bool fromTop = false;
-        switch (kind)
+        const bool fromTop = kind == Atten;
+        auto fracOf = [this] (float v)
         {
-            case Energy: frac = (level + 80.0f) / 80.0f; break;
-            case Output: frac = (level + 30.0f) / 30.0f; break;
-            case Atten:  frac = level / 24.0f; fromTop = true; break;
-        }
-        frac = juce::jlimit (0.0f, 1.0f, frac);
+            switch (kind)
+            {
+                case Energy: return juce::jlimit (0.0f, 1.0f, (v + 80.0f) / 80.0f);
+                case Output: return juce::jlimit (0.0f, 1.0f, (v + 30.0f) / 30.0f);
+                case Atten:  return juce::jlimit (0.0f, 1.0f, v / 24.0f);
+            }
+            return 0.0f;
+        };
+
+        // fill (Output changes colour towards the top: green -> yellow above -12 dB -> red above -3 dB)
+        const float frac = fracOf (level);
         if (frac > 0.001f)
         {
-            const float h = bar.getHeight() * frac;
-            auto fill = fromTop ? juce::Rectangle<float> (bar.getX(), bar.getY(), bar.getWidth(), h)
-                                : juce::Rectangle<float> (bar.getX(), bar.getBottom() - h, bar.getWidth(), h);
-            auto fp = wobblyRect (fill.reduced (1.0f), seedOf (this) + 9, 0.8f);
-            g.setColour (colour.withAlpha (0.55f));
-            g.fillPath (fp);
-            hatch (g, fp, colour.darker (0.2f).withAlpha (0.85f), seedOf (this) + 3, 6.0f);
+            struct Band { float lo, hi; juce::Colour c; };
+            std::vector<Band> bands;
+            if (kind == Output)
+                bands = { { 0.0f, 0.6f, colour }, { 0.6f, 0.9f, juce::Colour (0xffe8b80c) }, { 0.9f, 1.0f, juce::Colour (0xffe0463c) } };
+            else
+                bands = { { 0.0f, 1.0f, colour } };
+
+            int k = 0;
+            for (auto& band : bands)
+            {
+                const float hi = juce::jmin (frac, band.hi);
+                if (hi <= band.lo) continue;
+                const float h0 = bar.getHeight() * band.lo, h1 = bar.getHeight() * hi;
+                auto r = fromTop ? juce::Rectangle<float> (bar.getX(), bar.getY() + h0, bar.getWidth(), h1 - h0)
+                                 : juce::Rectangle<float> (bar.getX(), bar.getBottom() - h1, bar.getWidth(), h1 - h0);
+                auto fp = wobblyRect (r.reduced (1.0f, 0.5f), seedOf (this) + 9 + k, 0.7f);
+                g.setColour (band.c.withAlpha (0.55f));
+                g.fillPath (fp);
+                hatch (g, fp, band.c.darker (0.2f).withAlpha (0.85f), seedOf (this) + 3 + k, 6.0f);
+                ++k;
+            }
         }
         scribble (g, frame, ink, 2.6f);
+
+        // peak-hold marker
+        const float mf = fracOf (marker);
+        if (mf > 0.004f)
+        {
+            const float y = fromTop ? bar.getY() + mf * bar.getHeight() : bar.getBottom() - mf * bar.getHeight();
+            const bool hot = kind == Output && marker >= -1.0f;
+            scribble (g, wobblyLine ({ bar.getX() - 4.0f, y }, { bar.getRight() + 4.0f, y }, seedOf (this) + 21, 0.6f),
+                      hot ? juce::Colour (0xffd8281c) : ink, 3.6f);
+        }
+
+        // clip cap
+        if (kind == Output && marker >= -0.3f)
+        {
+            auto cap = wobblyRect ({ bar.getX(), bar.getY() - 1.0f, bar.getWidth(), 9.0f }, seedOf (this) + 33, 0.6f);
+            g.setColour (juce::Colour (0xffe0463c));
+            g.fillPath (cap);
+            scribble (g, cap, ink, 2.0f);
+        }
 
         // scale
         g.setFont (font (14.0f, false));
@@ -410,7 +456,7 @@ public:
 private:
     Kind kind;
     juce::Colour colour;
-    float level = -200.0f;
+    float level = -200.0f, marker = -200.0f;
 };
 
 //==============================================================================

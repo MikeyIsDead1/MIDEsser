@@ -169,16 +169,24 @@ void MIDEsserEditor::refresh()
 
 void MIDEsserEditor::timerCallback()
 {
-    // meter ballistics: instant rise, steady fall
+    // Meter ballistics. The processor hands over the highest value since the last frame, so a short peak between
+    // two screen refreshes is never missed. The bar rises instantly and falls steadily; a marker line sticks at the
+    // highest recent value for about a second and then falls more slowly.
     const float dt = 1.0f / 30.0f;
-    auto follow = [dt] (float& disp, float now, float fallPerSec) { disp = now > disp ? now : juce::jmax (now, disp - fallPerSec * dt); };
-    follow (dispEnergy, proc.getEnergyDb(), 60.0f);
-    follow (dispOut, proc.getOutputDb(), 40.0f);
-    dispAtten = proc.getAttenDb() >= dispAtten ? proc.getAttenDb() : juce::jmax (proc.getAttenDb(), dispAtten - 40.0f * dt);
+    auto step = [dt] (float taken, float& disp, float& mark, int& hold, float barFall, float markFall)
+    {
+        disp = taken > disp ? taken : juce::jmax (taken, disp - barFall * dt);
+        if (taken >= mark)  { mark = taken; hold = 36; }
+        else if (hold > 0)  { --hold; }
+        else                { mark = juce::jmax (taken, mark - markFall * dt); }
+    };
+    step (proc.takeEnergyPeak(), dispEnergy, markEnergy, holdEnergy, 60.0f, 30.0f);
+    step (proc.takeAttenPeak(),  dispAtten,  markAtten,  holdAtten,  30.0f, 12.0f);
+    step (proc.takeOutputPeak(), dispOut,    markOut,    holdOut,    30.0f, 15.0f);
 
-    energyMeter.setLevel (dispEnergy);
-    attenMeter.setLevel (dispAtten);
-    outMeter.setLevel (dispOut);
+    energyMeter.setLevels (dispEnergy, markEnergy);
+    attenMeter.setLevels (dispAtten, markAtten);
+    outMeter.setLevels (dispOut, markOut);
 
     auto txt = [] (float db) { return db < -100.0f ? juce::String ("-Inf") : juce::String (db, 1); };
     energyBox.setText (txt (proc.getEnergyHold()));

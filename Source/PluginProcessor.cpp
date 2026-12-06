@@ -212,6 +212,9 @@ void MIDEsserProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mi
     energyNow.store (blockEnergy);
     attenNow.store (blockRed);
     outNow.store (outDb);
+    if (blockEnergy > energyAcc.load()) energyAcc.store (blockEnergy);
+    if (blockRed    > attenAcc.load())  attenAcc.store (blockRed);
+    if (outDb       > outAcc.load())    outAcc.store (outDb);
     if (blockEnergy > energyHold.load()) energyHold.store (blockEnergy);
     if (blockRed    > attenHold.load())  attenHold.store (blockRed);
     if (outDb       > outHold.load())    outHold.store (outDb);

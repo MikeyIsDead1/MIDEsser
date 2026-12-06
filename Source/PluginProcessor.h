@@ -79,6 +79,10 @@ public:
     float getEnergyHold() const  { return energyHold.load(); }
     float getAttenHold() const   { return attenHold.load(); }
     float getOutputHold() const  { return outHold.load(); }
+    // highest value since the last call (then resets) - the editor uses these so no peak between two screen frames is missed
+    float takeEnergyPeak() { return energyAcc.exchange (-200.0f); }
+    float takeAttenPeak()  { return attenAcc.exchange (0.0f); }
+    float takeOutputPeak() { return outAcc.exchange (-200.0f); }
     void resetEnergyHold() { energyHold.store (-200.0f); }
     void resetAttenHold()  { attenHold.store (0.0f); }
     void resetOutputHold() { outHold.store (-200.0f); }
@@ -128,6 +132,7 @@ private:
 
     std::atomic<float> energyNow { -200.0f }, attenNow { 0.0f }, outNow { -200.0f };
     std::atomic<float> energyHold { -200.0f }, attenHold { 0.0f }, outHold { -200.0f };
+    std::atomic<float> energyAcc { -200.0f }, attenAcc { 0.0f }, outAcc { -200.0f };
 
     juce::ValueTree setupSlot[2];
     juce::String presetName[2] { "Default Preset", "Default Preset" };
